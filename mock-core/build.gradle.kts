@@ -1,15 +1,8 @@
 plugins {
-	kotlin("jvm")
-	kotlin("plugin.serialization")
-	`java-library`
+    id("androidmock.library")
+    alias(libs.plugins.kotlin.serialization)
 }
-kotlin {
-	jvmToolchain(17)
-}
+
 dependencies {
-	api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")
-	testImplementation(kotlin("test"))
-}
-tasks.test {
-	useJUnitPlatform()
+    api(libs.serialization.json)
 }

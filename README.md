@@ -17,7 +17,8 @@
 - [Тела из Android assets](#тела-ответов-из-android-assets)
 - [Обновление правил](#обновление-правил)
 - [Ограничения и ошибки](#ограничения-и-ошибки)
-- [Сборка и проверки](#сборка-и-проверки)
+- [Локальная разработка](#локальная-разработка)
+- [Публикация релиза](#публикация-релиза)
 
 ## Что есть в проекте
 
@@ -25,7 +26,7 @@
 | --- | --- |
 | `mock-core` | Хранит правила, сопоставляет запросы, выбирает ответы и ведёт счётчики сценариев. Содержит Kotlin DSL; не зависит от Android, OkHttp и Ktor. |
 | `mock-okhttp` | Подключает правила через interceptor OkHttp. Работает и с Retrofit, если передать ему этот клиент. |
-| `mock-okhttp-server` | Запускает loopback HTTP-сервер на MockWebServer 5.5.1; сохраняет штатные OkHttp auth/follow-up и сетевые timeout. |
+| `mock-okhttp-server` | Запускает loopback HTTP-сервер на MockWebServer и сохраняет штатные OkHttp auth/follow-up и сетевые timeout. |
 | `mock-ktor` | Создаёт Ktor `MockEngine` для отдельного `HttpClient`. |
 
 ## Как обрабатывается запрос
@@ -39,51 +40,48 @@
 
 ## Подключение
 
-Публикация в Maven-репозиторий пока не настроена. Подключите нужные модули из исходников. Для примера ниже репозитории лежат рядом:
-
-```text
-workspace/
-├── your-app/
-└── android-mock-server/
-```
-
-В `your-app/settings.gradle.kts` добавьте проекты:
+SDK публикуется в GitHub Packages. В `settings.gradle.kts` приложения добавьте Maven-репозиторий в существующий блок `dependencyResolutionManagement`:
 
 ```kotlin
-include(":mock-core", ":mock-okhttp", ":mock-okhttp-server", ":mock-ktor")
-project(":mock-core").projectDir = file("../android-mock-server/mock-core")
-project(":mock-okhttp").projectDir = file("../android-mock-server/mock-okhttp")
-project(":mock-okhttp-server").projectDir = file("../android-mock-server/mock-okhttp-server")
-project(":mock-ktor").projectDir = file("../android-mock-server/mock-ktor")
-```
-
-Подключайте только нужные адаптеры: `mock-okhttp` для перехватчика, `mock-okhttp-server` для HTTP-транспорта, `mock-ktor` для Ktor. Для зависимостей библиотеки достаточно `mavenCentral()`. Модули используют JDK toolchain 17; версии Kotlin-плагинов задаёт корневая сборка. В корневом `build.gradle.kts` приложения добавьте недостающие объявления:
-
-```kotlin
-plugins {
-    kotlin("jvm") version "2.4.21" apply false
-    kotlin("plugin.serialization") version "2.4.21" apply false
+dependencyResolutionManagement {
+    repositories {
+        mavenCentral()
+        maven {
+            name = "githubPackages"
+            url = uri("https://maven.pkg.github.com/avtobot22/android-mock-server")
+            credentials(PasswordCredentials::class)
+            content { includeGroup("io.github.avtobot22.androidmock") }
+        }
+    }
 }
 ```
 
-Сохраните существующие Android-плагины и согласуйте версии Kotlin: `kotlin("android")` в этой конфигурации тоже использует `2.4.21`. Версии всех компонентов репозитория приведены [ниже](#сборка-и-проверки). Подключение к реальному приложению-потребителю ещё не проверено.
+Для скачивания сохраните имя пользователя GitHub и personal access token (classic) с правом `read:packages` в `~/.gradle/gradle.properties`. У аккаунта должен быть доступ к пакету.
 
-В Android-приложении, где моки нужны только в debug-сборке, добавьте в `app/build.gradle.kts`:
+```properties
+githubPackagesUsername=YOUR_GITHUB_LOGIN
+githubPackagesPassword=YOUR_TOKEN
+```
+
+В GitHub Actions эти свойства можно передать через `ORG_GRADLE_PROJECT_githubPackagesUsername` и `ORG_GRADLE_PROJECT_githubPackagesPassword`. Для чтения через `GITHUB_TOKEN` workflow должен иметь `packages: read`, а его репозиторий - доступ к пакету. [Документация GitHub Packages](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-gradle-registry)
+
+Выберите в `build.gradle.kts` нужный модуль и укажите версию опубликованного релиза. `0.1.0` здесь приведена для примера.
 
 ```kotlin
+val mockSdkVersion = "0.1.0"
 dependencies {
-    // Клиент нужен и в release. Если он уже подключён, сохраните свою зависимость.
-    implementation("com.squareup.okhttp3:okhttp:5.5.1")
-    debugImplementation(project(":mock-core"))
-    debugImplementation(project(":mock-okhttp"))
-    // Для штатного Authenticator вместо mock-okhttp:
-    // debugImplementation(project(":mock-okhttp-server"))
-    // Для Ktor вместо mock-okhttp:
-    // debugImplementation(project(":mock-ktor"))
+    // Правила и DSL без сетевого адаптера
+    implementation("io.github.avtobot22.androidmock:mock-core:$mockSdkVersion")
+    // Перехватчик OkHttp
+    implementation("io.github.avtobot22.androidmock:mock-okhttp:$mockSdkVersion")
+    // Loopback HTTP-сервер со штатным OkHttp Authenticator
+    implementation("io.github.avtobot22.androidmock:mock-okhttp-server:$mockSdkVersion")
+    // MockEngine для Ktor Client
+    implementation("io.github.avtobot22.androidmock:mock-ktor:$mockSdkVersion")
 }
 ```
 
-В JVM-проекте используйте `implementation(project(...))`. Retrofit и его converter подключает приложение; отдельного модуля для Retrofit нет.
+Каждый адаптер подключает `mock-core` транзитивно. `mock-okhttp` и `mock-okhttp-server` поставляются отдельно. В Android замените `implementation` на `debugImplementation`, если моки нужны только в debug-сборке. Зависимости, которые использует основной код приложения, объявляйте в его обычной конфигурации. Retrofit и его converter подключает приложение.
 
 ## Быстрый старт с OkHttp
 
@@ -644,23 +642,40 @@ fun executeMock(client: OkHttpClient, request: Request): String {
 
 В проекте нет глобального перехвата, пропуска несовпавшего запроса в сеть, записи трафика и replay, потоковых мок-ответов, WebSocket/gRPC, шаблонов путей и семантического JSON-матчинга. KMP-публикация пока не настроена.
 
-## Сборка и проверки
+## Локальная разработка
 
-| Компонент | Версия или настройка в репозитории |
-| --- | --- |
-| JDK / Gradle Wrapper | Toolchain 17 / 9.8.2 |
-| Kotlin / serialization plugin | 2.4.21 / 2.4.21 |
-| Serialization runtime | 1.12.0 |
-| OkHttp / MockWebServer / Ktor Client | 5.5.1 / 5.5.1 / 3.6.1 |
-| Retrofit в интеграционном тесте | 3.0.0 |
-
-Из корня репозитория:
+Для сборки SDK нужны JDK 17 и Gradle Wrapper из репозитория. Версии плагинов и библиотек заданы в [Version Catalog](gradle/libs.versions.toml). Сборка и тесты запускаются на JVM.
 
 ```shell
-./gradlew :mock-core:test :mock-okhttp:test :mock-ktor:test :mock-okhttp-server:test
 ./gradlew build
+./gradlew publishToMavenLocal
 ```
 
-Репозиторий содержит только JVM-модули библиотеки. Для сборки SDK не нужны Android Gradle Plugin, Android SDK или эмулятор. Retrofit используется только в интеграционных тестах; приложение подключает свой runtime и converter.
+Для проверки опубликованных артефактов объявите в приложении `mavenLocal` вместо репозитория GitHub Packages, оставив Maven Central для остальных зависимостей:
 
-Новый транспорт проверяется JVM-тестами: нативный Authenticator, refresh через отдельный Retrofit-клиент, mapping и диагностика, lifecycle, timeout/cancellation, параллельные запросы и обновление правил. Эти проверки не подтверждают сборку Quizman или другого Android-потребителя; её нужно выполнять при интеграции с фактической конфигурацией приложения.
+```kotlin
+mavenLocal {
+    content { includeGroup("io.github.avtobot22.androidmock") }
+}
+```
+
+Используйте те же Maven-координаты. На коммите без релизного тега версия всех модулей - `0.1.0-SNAPSHOT`.
+
+Для разработки из исходников держите SDK отдельным checkout. Если он лежит рядом с приложением, добавьте в `settings.gradle.kts` приложения:
+
+```kotlin
+includeBuild("../android-mock-server")
+```
+
+Gradle подставит проекты SDK по их Maven-координатам. Для этой схемы достаточно оставить Maven Central. Используйте Gradle, совместимый с [Wrapper SDK](gradle/wrapper/gradle-wrapper.properties).
+
+## Публикация релиза
+
+После слияния изменений в `main` поставьте на нужный коммит тег `vX.Y.Z` без ведущих нулей и отправьте его на GitHub. `X.Y.Z` станет версией всех четырёх артефактов. У релизного коммита должен быть один такой тег. Пример для версии `0.1.0`:
+
+```shell
+git tag -a v0.1.0 -m "Release 0.1.0"
+git push origin v0.1.0
+```
+
+Workflow `Publish SDK` сначала собирает SDK и выполняет тесты, затем публикует JAR, sources JAR, POM и Gradle Module Metadata через `GITHUB_TOKEN`. Отдельный PAT для публикации из этого репозитория не требуется. После завершения проверьте версию каждого артефакта в GitHub Packages.
