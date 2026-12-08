@@ -1,7 +1,8 @@
 plugins {
     id("androidmock.library")
-    alias(libs.plugins.kotlin.serialization)
 }
+
+apply(plugin = "org.jetbrains.kotlin.plugin.serialization")
 
 dependencies {
     api(libs.serialization.json)
