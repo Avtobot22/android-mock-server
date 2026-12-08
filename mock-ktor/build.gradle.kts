@@ -1,10 +1,10 @@
-plugins { kotlin("jvm") }
-kotlin { jvmToolchain(17) }
+plugins {
+    id("androidmock.library")
+}
+
 dependencies {
     api(project(":mock-core"))
-    api("io.ktor:ktor-client-core-jvm:3.6.1")
-    api("io.ktor:ktor-client-mock-jvm:3.6.1")
-    testImplementation(kotlin("test"))
-    testImplementation("io.ktor:ktor-client-logging-jvm:3.6.1")
+    api(libs.ktor.client.core)
+    api(libs.ktor.client.mock)
+    testImplementation(libs.ktor.client.logging)
 }
-tasks.test { useJUnitPlatform() }
